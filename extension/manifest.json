@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Discord Chat Export",
+  "version": "0.1.0",
+  "description": "Export the current Discord channel or DM to a Markdown file.",
+  "permissions": ["activeTab"],
+  "content_scripts": [
+    {
+      "matches": ["https://discord.com/*", "https://*.discord.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Discord Chat Export"
+  }
+}

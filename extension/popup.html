@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- ABOUTME: Popup UI for the Discord Chat Export extension.
+     ABOUTME: Two actions: export currently loaded messages, or auto-scroll full history. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Discord Chat Export</title>
+<style>
+  body { font-family: system-ui, sans-serif; width: 280px; margin: 0; padding: 14px; background: #313338; color: #dbdee1; }
+  h1 { font-size: 14px; margin: 0 0 10px; }
+  button { display: block; width: 100%; margin-bottom: 8px; padding: 8px 10px; border: 0; border-radius: 4px; background: #5865f2; color: #fff; font-size: 13px; cursor: pointer; }
+  button:hover { background: #4752c4; }
+  #status { font-size: 12px; min-height: 16px; margin: 4px 0 0; color: #b5bac1; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>Discord Chat Export</h1>
+<button id="export-loaded">Export loaded messages</button>
+<button id="export-full">Load full history &amp; export</button>
+<p id="status"></p>
+<script type="module" src="popup.js"></script>
+</body>
+</html>

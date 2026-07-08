@@ -1,0 +1,19 @@
+{
+  "name": "discord-chat-export",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Chrome extension that exports the current Discord channel or DM to a Markdown file",
+  "scripts": {
+    "build": "esbuild src/content.js --bundle --format=iife --outfile=extension/content.js",
+    "test": "vitest run --config vitest.config.js",
+    "test:e2e": "npm run build && vitest run --config vitest.e2e.config.js",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.5",
+    "jsdom": "^26.1.0",
+    "puppeteer": "^24.10.0",
+    "vitest": "^3.2.0"
+  }
+}

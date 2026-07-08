@@ -1,0 +1,4 @@
+node_modules/
+extension/content.js
+coverage/
+.DS_Store
