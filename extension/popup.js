@@ -8,7 +8,9 @@ export function init({ chrome: chromeApi, doc }) {
     status.textContent = text;
   };
 
+  let requestId = 0;
   async function run(full) {
+    const currentRequest = ++requestId;
     setStatus(full ? 'Scrolling through history… keep the tab open.' : 'Exporting…');
     try {
       const [tab] = await chromeApi.tabs.query({ active: true, currentWindow: true });
@@ -17,12 +19,14 @@ export function init({ chrome: chromeApi, doc }) {
         return;
       }
       const res = await chromeApi.tabs.sendMessage(tab.id, { type: 'discord-chat-export', full });
+      if (currentRequest !== requestId) return;
       if (res?.ok) {
         setStatus(`Saved ${res.count} messages as ${res.filename}`);
       } else {
         setStatus(`Export failed: ${res?.error ?? 'no response from the page'}`);
       }
     } catch (err) {
+      if (currentRequest !== requestId) return;
       setStatus(`Export failed: ${err.message}`);
     }
   }

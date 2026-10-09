@@ -33,7 +33,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await browser?.close();
+  // Some Chrome builds hang on shutdown even after all pages have closed.
+  const shutdownTimer = setTimeout(() => browser?.process()?.kill('SIGKILL'), 10000);
+  try {
+    await browser?.close();
+  } finally {
+    clearTimeout(shutdownTimer);
+  }
   server?.closeAllConnections();
   await new Promise((resolve) => server?.close(resolve));
   rmSync(downloadDir, { recursive: true, force: true });
@@ -85,6 +91,70 @@ describe('discord chat export in real Chrome', () => {
     expect(md).toContain('![screenshot.png](https://cdn.discordapp.com/attachments/111/222/screenshot.png)');
     expect(md).toContain('*2026-07-08 14:40 — Dave joined the server.*');
     expect(md).toContain('@Bob nice 🔥 ||secret||');
+    await page.close();
+  });
+
+  it('loads full history through a delayed older page in real Chrome', async () => {
+    const page = await browser.newPage();
+    const session = await page.createCDPSession();
+    await session.send('Browser.setDownloadBehavior', { behavior: 'deny' });
+    await page.goto(baseUrl);
+    await page.evaluate(() => {
+      const list = document.querySelector('ol[data-list-id="chat-messages"]');
+      const scroller = document.createElement('div');
+      scroller.style.cssText = 'height: 200px; overflow-y: auto';
+      list.replaceWith(scroller);
+      scroller.append(list);
+      list.style.minHeight = '1500px';
+      scroller.scrollTop = scroller.scrollHeight;
+      let requested = false;
+      scroller.addEventListener('scroll', () => {
+        if (scroller.scrollTop > 0 || requested) return;
+        requested = true;
+        setTimeout(() => {
+          list.insertAdjacentHTML('afterbegin', `<div>This is the beginning of your direct message history with Alice.</div>
+            <li id="chat-messages-111-1"><span class="username">Alice</span>
+            <time datetime="2026-01-01T00:00:00Z"></time><div id="message-content-1">First message</div></li>`);
+        }, 3500);
+      });
+    });
+    await page.addScriptTag({ path: join(extensionPath, 'content.js') });
+    const result = await page.evaluate(() => window.__discordChatExport.exportChat({ full: true }));
+    expect(result.ok).toBe(true);
+    expect(result.count).toBe(8);
+    await page.close();
+  });
+
+  it('recovers when Discord unmounts the list until a viewport retry', async () => {
+    const page = await browser.newPage();
+    const session = await page.createCDPSession();
+    await session.send('Browser.setDownloadBehavior', { behavior: 'deny' });
+    await page.goto(baseUrl);
+    await page.evaluate(() => {
+      document.body.innerHTML = `<div style="height:200px;overflow-y:auto"><ol data-list-id="chat-messages" style="min-height:1500px">
+        <li id="chat-messages-1-2"><div id="message-content-2">Recent message</div></li></ol></div>`;
+      const list = document.querySelector('ol');
+      const scroller = list.parentElement;
+      scroller.scrollTop = 300;
+      let blank = false;
+      scroller.addEventListener('scroll', () => {
+        if (!blank && scroller.scrollTop === 0) {
+          blank = true;
+          list.remove();
+          scroller.innerHTML = '<div style="height:1500px"></div>';
+        } else if (blank && scroller.scrollTop >= 200) {
+          scroller.replaceChildren(list);
+          list.insertAdjacentHTML('afterbegin', `<div>This is the beginning of your direct message history with Alice.</div>
+            <li id="chat-messages-1-1"><div id="message-content-1">First message</div></li>`);
+          window.blankRecovered = true;
+        }
+      });
+    });
+    await page.addScriptTag({ path: join(extensionPath, 'content.js') });
+    const result = await page.evaluate(() => window.__discordChatExport.exportChat({ full: true }));
+    expect(result.ok).toBe(true);
+    expect(result.count).toBe(2);
+    expect(await page.evaluate(() => window.blankRecovered)).toBe(true);
     await page.close();
   });
 

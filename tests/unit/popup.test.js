@@ -62,6 +62,24 @@ describe('popup init', () => {
     expect(calls.sent[0].msg).toEqual({ type: 'discord-chat-export', full: true });
   });
 
+  it('does not let the cancelled load overwrite the newer save status', async () => {
+    const pending = [];
+    const api = { tabs: {
+      query: async () => [discordTab],
+      sendMessage: () => new Promise((resolve) => pending.push(resolve)),
+    } };
+    init({ chrome: api, doc });
+    doc.getElementById('export-full').click();
+    await settle();
+    doc.getElementById('export-loaded').click();
+    await settle();
+    pending[1]({ ok: true, count: 2, filename: 'saved.md' });
+    await settle();
+    pending[0]({ ok: false, error: 'History loading stopped' });
+    await settle();
+    expect(doc.getElementById('status').textContent).toBe('Saved 2 messages as saved.md');
+  });
+
   it('refuses to run on non-discord tabs', async () => {
     const { api, calls } = stubChrome({ tab: { id: 1, url: 'https://example.com/' } });
     init({ chrome: api, doc });

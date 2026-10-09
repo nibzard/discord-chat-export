@@ -2,10 +2,9 @@
 // ABOUTME: chat list (optionally auto-scrolling through history) and downloads Markdown.
 import { parseMessages, getChannelName } from './parser.js';
 import { renderMessage, buildDocument, makeFilename } from './markdown.js';
+import { loadFullHistory } from './history.js';
 
-const MAX_SCROLL_ITERATIONS = 500;
-const SCROLL_SETTLE_MS = 700;
-const STABLE_ROUNDS_TO_STOP = 3;
+let activeExport = null;
 
 // Discord unloads off-screen messages from the DOM, so rendered blocks are
 // accumulated here (keyed by message snowflake id) as they become visible.
@@ -26,38 +25,6 @@ function collect() {
     store.set(msg.id, renderMessage(msg));
   }
   return store.size;
-}
-
-function findScroller() {
-  let el = document.querySelector('ol[data-list-id="chat-messages"]');
-  while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) {
-    el = el.parentElement;
-  }
-  return el;
-}
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function loadFullHistory() {
-  const scroller = findScroller();
-  if (!scroller) {
-    collect();
-    return;
-  }
-  let lastSize = -1;
-  let stableRounds = 0;
-  for (let i = 0; i < MAX_SCROLL_ITERATIONS && stableRounds < STABLE_ROUNDS_TO_STOP; i++) {
-    collect();
-    scroller.scrollTop = 0;
-    await sleep(SCROLL_SETTLE_MS);
-    const size = collect();
-    if (size === lastSize) {
-      stableRounds += 1;
-    } else {
-      stableRounds = 0;
-      lastSize = size;
-    }
-  }
 }
 
 function compareSnowflakes(a, b) {
@@ -82,9 +49,15 @@ function download(filename, text) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-async function exportChat({ full = false } = {}) {
+async function performExport({ full = false } = {}, signal) {
+  const channelKey = location.pathname;
+  const assertChannel = () => {
+    if (location.pathname !== channelKey) {
+      throw new Error('The channel changed while loading history. Open the original conversation and try again.');
+    }
+  };
   if (full) {
-    await loadFullHistory();
+    await loadFullHistory({ collect, assertChannel, signal });
   } else {
     collect();
   }
@@ -100,6 +73,26 @@ async function exportChat({ full = false } = {}) {
   const md = buildDocument({ channel, exportedAt: now, blocks });
   download(filename, md);
   return { ok: true, count: blocks.length, filename };
+}
+
+function exportChat(options = {}) {
+  if (activeExport) {
+    if (options.full || !activeExport.full) return activeExport.promise;
+    // Save is also the escape hatch from a stalled full-history load. Wait for
+    // its observer/scroll loop to stop before downloading, and coalesce clicks.
+    const job = activeExport;
+    if (!job.savePromise) {
+      job.controller.abort(new Error('History loading stopped to export collected messages.'));
+      job.savePromise = job.promise.then(() => exportChat(options));
+    }
+    return job.savePromise;
+  }
+  const job = { controller: new AbortController(), full: !!options.full };
+  activeExport = job;
+  job.promise = performExport(options, job.controller.signal)
+    .catch((err) => ({ ok: false, error: err.message ?? String(err) }))
+    .finally(() => { if (activeExport === job) activeExport = null; });
+  return job.promise;
 }
 
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {

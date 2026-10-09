@@ -31,7 +31,8 @@ Then in Chrome:
 1. Open discord.com and navigate to the channel or DM you want
 2. Click the extension icon
 3. Pick one:
-   - **Export loaded messages** — saves what's currently rendered in the chat
+   - **Export loaded messages** — stops any active history load and saves all messages
+     collected in this tab for the current conversation
    - **Load full history & export** — auto-scrolls to the top of the channel first,
      collecting messages as it goes (Discord unloads off-screen messages, so this can
      take a while on big channels; keep the tab focused and open)
@@ -57,4 +58,9 @@ DOM first, then adjust `src/parser.js` until tests pass.
 
 - Exports what the client can see; attachment/CDN links may expire (Discord signs them)
 - Embeds (link previews, bot embeds) are not yet rendered into the export
-- "Load full history" is bounded at 500 scroll iterations as a runaway guard
+- Full-history loading has no fixed scroll limit. It retries slow pages for up to two minutes
+  without progress, with at most three spaced viewport retries per older page.
+  Retry scrolls do not reset the stall timeout. If the conversation start cannot be confirmed, it reports an error;
+  retry to continue, or use **Export loaded messages** to save the accumulated partial history.
+- Start detection currently recognizes Discord’s English channel/DM introduction text.
+  Other languages or changed Discord markup may require a partial export.
